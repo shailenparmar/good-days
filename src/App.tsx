@@ -160,8 +160,10 @@ function AppContent() {
     zenMode: boolean; minizen: boolean; showSidebarInNarrow: boolean;
     showDebugMenu: boolean; showAboutPanel: boolean;
     preFocusState: typeof layout.preFocusState; zenFromMinizen: boolean;
-    direction: 'up' | 'down'; isScrambled: boolean;
+    direction: 'up' | 'down';
   } | null>(null);
+  // Scrambled ESC acts on release, so holding to lock never reveals the text
+  const escUnscramblePendingRef = useRef(false);
 
   // Reset direction on any non-ESC interaction
   useEffect(() => {
@@ -179,7 +181,8 @@ function AppContent() {
     };
   }, []);
 
-  // Clear lock timer on ESC keyup
+  // On ESC keyup: clear lock timer, and unscramble if this was a scrambled tap
+  const { setIsScrambled } = layout;
   useEffect(() => {
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -188,11 +191,15 @@ function AppContent() {
           escLockTimerRef.current = null;
         }
         escPreCycleRef.current = null;
+        if (escUnscramblePendingRef.current) {
+          escUnscramblePendingRef.current = false;
+          setIsScrambled(false);
+        }
       }
     };
     window.addEventListener('keyup', handleKeyUp);
     return () => window.removeEventListener('keyup', handleKeyUp);
-  }, []);
+  }, [setIsScrambled]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -223,7 +230,6 @@ function AppContent() {
           preFocusState: layout.preFocusState,
           zenFromMinizen: layout.zenFromMinizen,
           direction: escDirectionRef.current,
-          isScrambled: layout.isScrambled,
         };
 
         // Hold-to-lock: start timer — reverts cycle, then locks
@@ -231,6 +237,7 @@ function AppContent() {
           if (escLockTimerRef.current) clearTimeout(escLockTimerRef.current);
           escLockTimerRef.current = setTimeout(() => {
             escLockTimerRef.current = null;
+            escUnscramblePendingRef.current = false;
             // Revert everything that happened on keydown
             const snap = escPreCycleRef.current;
             if (snap) {
@@ -241,7 +248,6 @@ function AppContent() {
               layout.setShowAboutPanel(snap.showAboutPanel);
               layout.setPreFocusState(snap.preFocusState);
               layout.setZenFromMinizen(snap.zenFromMinizen);
-              layout.setIsScrambled(snap.isScrambled);
               escDirectionRef.current = snap.direction;
               escPreCycleRef.current = null;
             }
@@ -252,12 +258,10 @@ function AppContent() {
           }, 500);
         }
 
-        // Scrambled: tap only unscrambles, no layout change. Comes after the
-        // snapshot + timer so holding re-scrambles and locks.
-        if (layout.isScrambled) {
-          layout.setIsScrambled(false);
-          return;
-        }
+        // Scrambled: wait for keyup to unscramble (no layout change). If the
+        // lock timer fires first, the text is never revealed.
+        escUnscramblePendingRef.current = layout.isScrambled;
+        if (layout.isScrambled) return;
 
         // Two-phase ESC: unwind saved state first, then bounce cycle.
         // Phase 1 (unwinding) uses state machine functions to restore.

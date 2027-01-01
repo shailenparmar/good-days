@@ -587,13 +587,13 @@ See `src/hooks/useLayoutState.ts` for state machine and `src/App.tsx` for ESC ha
 ### ESC Priority (checked in order)
 
 1. **Password flow active** → Reset flow (handled by PasswordSettings, capture phase)
-2. **Scramble active (v2.4.18+, hold added v3.1.40)** → Tap: unscramble only (no layout change). Hold: re-scramble + lock, so unlocking returns to scramble. Works from editor, title input, or anywhere. In the title input, `stopPropagation()` is skipped when scrambled so the event bubbles to the App handler.
+2. **Scramble active (v2.4.18+, release-based v3.1.41)** → Acts on **release**, not press. Tap: unscramble only (no layout change). Hold: lock without ever revealing the text; unlocking returns to scramble. Works from editor, title input, or anywhere. In the title input, `stopPropagation()` is skipped when scrambled so the event bubbles to the App handler.
 3. **Held key repeat** → Ignored (`e.repeat` returns early)
 4. **User in password input** → Do nothing (only `<input>`, NOT `<textarea>`)
 5. **Unwinding phase** → Resolve state top-down using state machine functions (see below)
 6. **Bounce cycle** → Infinite layout cycle (only reached when neutral)
 
-**IMPORTANT:** Scramble check comes BEFORE everything else (after password flow). This means tapping ESC while scrambled ONLY unscrambles — it won't exit zen, close panels, or cycle. The check must stay AFTER the snapshot + lock timer setup in the handler; returning before it is what broke hold-to-lock while scrambled (fixed v3.1.40).
+**IMPORTANT:** Scramble check comes BEFORE everything else (after password flow). This means tapping ESC while scrambled ONLY unscrambles — it won't exit zen, close panels, or cycle. The check must stay AFTER the snapshot + lock timer setup in the handler; returning before it is what broke hold-to-lock while scrambled (fixed v3.1.40). Keydown only sets `escUnscramblePendingRef`; keyup does the unscramble, and the lock timer clears the flag. Never unscramble on keydown: that flashes the text during a hold.
 
 ### The ESC Philosophy (v2.5.0+)
 
@@ -619,7 +619,7 @@ Narrow: sidebar → mz → zen → mz → sidebar → mz → zen → ...  (infin
 
 **Narrow direction is flipped (v2.5.0+):** In narrow mode, `escDirectionRef` semantics are opposite to wide mode. Direction resets to `'up'` on non-ESC interaction, and `'up'` at the mz junction → sidebar (toward base). This means the first ESC from narrow mz always goes toward sidebar, not zen.
 
-**Hold-to-lock (v2.4.109+):** On ESC keydown, ESC acts instantly (no lag) AND a 500ms lock timer starts. Before acting, a full snapshot of layout state is saved to `escPreCycleRef` (includes panels, preFocusState, zenFromMinizen, isScrambled). On keyup (tap), the timer is cancelled and the snapshot cleared — the action sticks. If the timer fires before keyup (hold), the snapshot is restored (reverting the action), then the app locks. Only active when `auth.hasPassword`.
+**Hold-to-lock (v2.4.109+):** On ESC keydown, ESC acts instantly (no lag) AND a 500ms lock timer starts. Before acting, a full snapshot of layout state is saved to `escPreCycleRef` (includes panels, preFocusState, zenFromMinizen). On keyup (tap), the timer is cancelled and the snapshot cleared — the action sticks. If the timer fires before keyup (hold), the snapshot is restored (reverting the action), then the app locks. Only active when `auth.hasPassword`.
 
 **Direction tracking:** `escDirectionRef` (`'up' | 'down'`). Starts `'up'`, reset to `'up'` by any non-ESC interaction (keydown, mousedown, resize). In wide mode: `'up'` = toward zen, `'down'` = toward base. In narrow mode: `'up'` = toward sidebar, `'down'` = toward zen.
 
@@ -640,7 +640,7 @@ const escLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 const escPreCycleRef = useRef<{
   zenMode, minizen, showSidebarInNarrow,
   showDebugMenu, showAboutPanel, preFocusState, zenFromMinizen,
-  direction, isScrambled
+  direction
 } | null>(null);
 ```
 
