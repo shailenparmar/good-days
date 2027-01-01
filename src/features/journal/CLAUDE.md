@@ -158,17 +158,15 @@ When `isScrambled` is true:
 
 ### HTML Migration
 
-Old contentEditable entries stored HTML (`<br>`, `<div>`, etc.). On load, `stripHtml()` converts to plain text:
-```typescript
-const stripHtml = (html: string): string => {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/div>\s*<div>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    // ... entity decoding
-};
-```
+Old contentEditable entries stored HTML (`<br>`, `<div>`, etc.). On load, `stripLegacyHtml()` (`src/shared/utils/html.ts`) converts to plain text. It strips **only real HTML tags with `innerHTML`-style quoted attributes**.
+
+### Text-Loss Invariants (v3.1.42, NEVER VIOLATE)
+
+1. **Entry content is plain text.** Never run a generic `/<[^>]*>/` over it or parse it with `innerHTML` to decide what to save. The generic regex deleted everything between `<3` and the next `>`; the `innerHTML` emptiness check saved an entry starting with `<word` as blank.
+2. **Today must exist in `entries` whenever it can be typed into.** The ensure-today effect depends on `selectedDate` as well as `entries`: after a blank day the midnight rollover changes only the date. Without it, `saveEntry` refuses every keystroke (`entryNotLoaded`) while the editor looks normal, and the whole day vanishes on refresh.
+3. **Never accept input before the saved content is painted.** `JournalEditor` rejects changes until `canEdit` (`isLoaded && paintedDate === selectedDate`). `loadedDatesRef` flips before React paints, so it is not enough on its own: a keystroke in that gap saved only the new characters over the whole entry.
+
+Known, not fixed: characters typed in the instant before load are dropped, and a refresh within roughly 30ms of a keystroke can lose that last burst (the `beforeunload` flush is async). Clipboard export (`formatEntries.ts`) still parses content as HTML, so the copied text can omit text after `<word`; stored data is unaffected.
 
 ## Editor Cursor
 
