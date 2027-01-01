@@ -3,6 +3,7 @@ import { useTheme } from '@features/theme';
 import { getItem } from '@shared/storage';
 import { useKeyedPersisted } from '@shared/hooks';
 import { getTodayDate } from '@shared/utils/date';
+import { stripLegacyHtml } from '@shared/utils/html';
 import { markEasterEggFound } from '@shared/utils/easterEggs';
 import type { JournalEntry } from '../types';
 
@@ -102,6 +103,7 @@ function measureCaretTop(textarea: HTMLTextAreaElement): number | null {
 interface JournalEditorProps {
   entries: JournalEntry[];
   selectedDate: string;
+  isLoaded: boolean;
   isScrambled: boolean;
   isSuperscramble?: boolean;
   onInput: (content: string) => void;
@@ -115,6 +117,7 @@ interface JournalEditorProps {
 export function JournalEditor({
   entries,
   selectedDate,
+  isLoaded,
   isScrambled,
   isSuperscramble,
   onInput,
@@ -136,6 +139,13 @@ export function JournalEditor({
 
   // Local state for textarea value (synced with entries)
   const [value, setValue] = useState('');
+
+  // The date whose real content is painted in the textarea. Set in the same
+  // batch as setValue, so a handler that sees it knows the DOM text it is about
+  // to save was built on top of the saved entry. Until then input is rejected:
+  // saving it would replace the whole entry with the few characters just typed.
+  const [paintedDate, setPaintedDate] = useState<string | null>(null);
+  const canEdit = isLoaded && paintedDate === selectedDate;
 
   // Scroll position persistence
   const scrollPosition = useKeyedPersisted<number>('scrollPosition', 0);
@@ -175,31 +185,17 @@ export function JournalEditor({
   const [animPhase, setAnimPhase] = useState<'bold' | 'unbold'>('bold');
   const placeholderText = 'start typing';
 
-  // Strip HTML tags from content (for migration from contentEditable)
-  const stripHtml = (html: string): string => {
-    if (!html) return '';
-    // Replace <br> and </div><div> with newlines, then strip remaining tags
-    return html
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/div>\s*<div>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"');
-  };
-
   // Load content when date changes or another tab updates current date
   const prevVersionRef = useRef(externalContentVersion);
   useEffect(() => {
     const isExternalUpdate = externalContentVersion !== prevVersionRef.current;
     prevVersionRef.current = externalContentVersion;
+    setPaintedDate(isLoaded ? selectedDate : null);
 
     const entry = entries.find(e => e.date === selectedDate);
     const content = entry?.content || '';
     // Strip HTML in case we're loading old contentEditable content
-    const textContent = stripHtml(content);
+    const textContent = stripLegacyHtml(content);
 
     // Skip if we've already loaded this exact content for this date.
     // (Content-based guard so Phase A's stub → Phase B's decrypted content
@@ -242,7 +238,7 @@ export function JournalEditor({
     if (entry || entries.length > 0) {
       lastLoadedRef.current = { date: selectedDate, content: textContent };
     }
-  }, [entries, selectedDate, editorRef, scrollPosition, externalContentVersion]);
+  }, [entries, selectedDate, isLoaded, editorRef, scrollPosition, externalContentVersion]);
 
   // Flush pending scroll-save on unmount (lock, date switch unmount, etc.).
   // The 100ms debounce in handleScroll could otherwise drop the last position
@@ -283,6 +279,7 @@ export function JournalEditor({
 
   // Handle input changes
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (!canEdit) return; // React restores the controlled value
     let newValue = e.target.value;
     let cursorPosition = e.target.selectionStart;
 
@@ -400,7 +397,7 @@ export function JournalEditor({
       setScrollTop(st);
     }
     onInput(newValue);
-  }, [editorRef, isScrambled, isSuperscramble, onInput, setHue, setSaturation, setLightness, setBgHue, setBgSaturation, setBgLightness, trackCurrentColorway, hue, saturation, lightness, bgHue, bgSaturation, bgLightness, incrementColorPickerDragCount]);
+  }, [canEdit, editorRef, isScrambled, isSuperscramble, onInput, setHue, setSaturation, setLightness, setBgHue, setBgSaturation, setBgLightness, trackCurrentColorway, hue, saturation, lightness, bgHue, bgSaturation, bgLightness, incrementColorPickerDragCount]);
 
   // Force plain text paste (strips any formatting or styled Unicode)
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {

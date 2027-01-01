@@ -682,6 +682,7 @@ function AppContent() {
           key={editorKey}
           entries={journal.entries}
           selectedDate={journal.selectedDate}
+          isLoaded={journal.decryptedDates.has(journal.selectedDate)}
           isScrambled={layout.isScrambled}
           isSuperscramble={layout.isSuperscramble}
           onInput={handleInput}

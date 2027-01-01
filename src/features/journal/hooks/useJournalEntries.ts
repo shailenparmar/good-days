@@ -266,7 +266,10 @@ export function useJournalEntries(encryptionKeyReady: boolean = false) {
       // for the sidebar. When the user types, saveEntry() will persist it.
       // This prevents overwriting existing encrypted data that we couldn't decrypt.
     }
-  }, [entries, isLoading]);
+  // selectedDate: the midnight rollover may change only the date (blank
+  // yesterday = no save = entries unchanged). Without it today is never
+  // created and saveEntry refuses every keystroke of the new day.
+  }, [entries, isLoading, selectedDate]);
 
   // Wrapper to persist selected date to localStorage
   const setSelectedDate = useCallback((date: string) => {
@@ -347,13 +350,9 @@ export function useJournalEntries(encryptionKeyReady: boolean = false) {
     }
     const now = Date.now();
 
-    // Get text content from HTML
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = content;
-    const textContent = tempDiv.textContent || '';
-
-    // Normalize content: if no actual text, save empty string (not <br> or other empty HTML)
-    const normalizedContent = textContent.trim() === '' ? '' : content;
+    // Content is the textarea's plain text. Never parse it as HTML: an entry
+    // starting with "<word" parses to nothing and would be saved as empty.
+    const isEmpty = content.trim() === '';
 
     const isToday = date === getTodayDate();
 
@@ -364,11 +363,11 @@ export function useJournalEntries(encryptionKeyReady: boolean = false) {
     let entryToSave: JournalEntry | null = null;
     let dateToDelete: string | null = null;
 
-    if (textContent.trim() === '') {
+    if (isEmpty) {
       if (isToday) {
         const entry: JournalEntry = {
           date,
-          content: normalizedContent,
+          content: '',
           title: existingIndex >= 0 ? currentEntries[existingIndex].title : undefined,
           startedAt: existingIndex >= 0 ? (currentEntries[existingIndex].startedAt || timestamp || now) : (timestamp || now),
           lastModified: now,
