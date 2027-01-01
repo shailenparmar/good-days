@@ -166,7 +166,7 @@ Old contentEditable entries stored HTML (`<br>`, `<div>`, etc.). On load, `strip
 2. **Today must exist in `entries` whenever it can be typed into.** The ensure-today effect depends on `selectedDate` as well as `entries`: after a blank day the midnight rollover changes only the date. Without it, `saveEntry` refuses every keystroke (`entryNotLoaded`) while the editor looks normal, and the whole day vanishes on refresh.
 3. **Never accept input before the saved content is painted.** `JournalEditor` rejects changes until `canEdit` (`isLoaded && paintedDate === selectedDate`). `loadedDatesRef` flips before React paints, so it is not enough on its own: a keystroke in that gap saved only the new characters over the whole entry.
 
-Known, not fixed: characters typed in the instant before load are dropped, and a refresh within roughly 30ms of a keystroke can lose that last burst (the `beforeunload` flush is async). Clipboard export (`formatEntries.ts`) still parses content as HTML, so the copied text can omit text after `<word`; stored data is unaffected.
+Known, not fixed: typing in two tabs on the same day less than 300ms apart loses one side (each tab saves the whole entry); characters typed in the instant before load are dropped, and a refresh within roughly 30ms of a keystroke can lose that last burst (the `beforeunload` flush is async). Clipboard export (`formatEntries.ts`) still parses content as HTML, so the copied text can omit text after `<word`; stored data is unaffected.
 
 ## Editor Cursor
 
@@ -236,17 +236,17 @@ The cursor blinks when deleting text. This is intentional - we let the browser h
 
 ## Midnight Detection
 
-The app automatically switches to a new day at midnight, saving the current entry and creating a fresh one.
+The app automatically switches to a new day at midnight, flushing pending saves and creating a fresh entry.
 
 ### Implementation
 
 Uses refs to avoid stale closures and a single timeout chain:
 
-Extracted into `src/hooks/useMidnightTimer.ts`. Takes `editorRef` and `journalRef` as parameters, uses refs to avoid stale closures.
+Extracted into `src/hooks/useMidnightTimer.ts`. Takes `journalRef` as its parameter, uses refs to avoid stale closures.
 
 **Why refs:** The `journal` object changes on every entry update. Without refs, the effect would re-run constantly, creating multiple timer chains that all fire at midnight (race condition).
 
-**Visibility resume (v2.5.61+):** `setTimeout` doesn't fire while a tab is suspended (sleep, background, etc.). A `visibilitychange` listener checks if the date has changed when the tab becomes visible again. If `selectedDate !== getTodayDate()`, it runs the same save/flush/switch logic and reschedules the midnight timeout. Logged as `app.midnight.visibility`.
+**Visibility resume (v2.5.61+):** `setTimeout` doesn't fire while a tab is suspended (sleep, background, etc.). A `visibilitychange` listener checks if the date has changed when the tab becomes visible again. If `selectedDate !== getTodayDate()`, it runs the same flush/switch logic and reschedules the midnight timeout. Logged as `app.midnight.visibility`.
 
 ### Cross-Midnight Entry Loss (v3.1.39 fix) — CRITICAL
 
@@ -258,9 +258,11 @@ So any keystroke that landed in that window routed `onInput → saveEntry` to **
 
 **The fix (two layers):**
 1. **`saveEntry(content, timestamp?, targetDate?)`** — an explicit `targetDate` param. Internally everything (load guard, `isToday`, the entry write, AND the delete-on-empty path) uses `date = targetDate ?? selectedDate`. A save can no longer be misrouted by a stale closure.
-2. **`rollToToday`** captures `fromDate = journalRef.current.selectedDate`, saves to it **explicitly** via `saveEntry(content, Date.now(), fromDate)`, then commits the day switch with **`flushSync(() => setSelectedDate(today))`**. flushSync forces React to render + run effects (so `journalRef` updates to today) before the next keystroke event is processed — closing the race window entirely.
+2. **`rollToToday`** flushes pending saves, then commits the day switch with **`flushSync(() => setSelectedDate(today))`**. The ensure-today effect and the editor's load effect are **layout effects**, so today's entry exists and is painted before the next keystroke is processed.
 
-**Invariant to preserve:** the midnight save must be pinned to the day being left, and the day switch must be committed synchronously. Don't revert either to a plain `setSelectedDate` or drop the explicit `targetDate` — that reopens the loss window. `flushSync` is imported from `react-dom` (same pattern as `LockScreen.tsx`).
+**No re-save at rollover (v3.1.44):** rollover used to re-save the editor's text to the day being left. That erased data: a tab frozen overnight holds an OLD copy of yesterday, and on wake it wrote that copy over newer text from another tab. Every accepted keystroke already goes through `saveEntry`, so the re-save could only ever do harm.
+
+**Invariants:** keep the day switch in `flushSync`; keep those two effects as layout effects (passive ones leave a gap where keystrokes are refused); never re-save editor text at rollover; never assign `editorRef.current.value` by hand (the screen goes blank while today has text, and the next keystroke saves the blank).
 
 ## Scramble Mode
 
