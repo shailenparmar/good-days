@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { getItem, setItem } from '@shared/storage';
 import { loadEntryIndex, saveSingleEntry, deleteSingleEntry, flushPendingSaves, onEntrySaved, loadSingleEntry, hasDecryptionFailure, cancelPendingSave } from '@shared/storage/journalStorage';
 import { getTodayDate } from '@shared/utils/date';
@@ -235,8 +235,9 @@ export function useJournalEntries(encryptionKeyReady: boolean = false) {
     return unsubscribe;
   }, []);
 
-  // Ensure today's entry always exists
-  useEffect(() => {
+  // Ensure today's entry always exists. Layout effect so the midnight flushSync
+  // creates it before the next keystroke (which would otherwise be refused).
+  useLayoutEffect(() => {
     if (isLoading) return; // Wait for initial load
 
     const today = getTodayDate();
@@ -331,12 +332,7 @@ export function useJournalEntries(encryptionKeyReady: boolean = false) {
 
   // Save content.
   // `targetDate` lets callers write to an explicit day instead of the
-  // closure-captured `selectedDate`. The midnight rollover MUST use this:
-  // setSelectedDate(today) is async/batched, so for a tick after midnight the
-  // closure here still points at yesterday while the editor is mid-transition.
-  // Without an explicit target, a save fired in that window lands on (and, when
-  // the cleared textarea is empty, DELETES) yesterday's entry. See
-  // useMidnightTimer.rollToToday.
+  // closure-captured `selectedDate`, which can lag a just-made date switch.
   const saveEntry = useCallback((content: string, timestamp?: number, targetDate?: string) => {
     const date = targetDate ?? selectedDate;
     // Refuse to overwrite an entry whose ciphertext we haven't decrypted yet.

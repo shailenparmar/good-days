@@ -109,7 +109,7 @@ function AppContent() {
   useEffect(() => { journalRef.current = journal; }, [journal]);
 
   // Midnight timer
-  useMidnightTimer(editorRef, journalRef);
+  useMidnightTimer(journalRef);
 
   const [editorKey, setEditorKey] = useState(0);
   const [scrambleSeed, setScrambleSeed] = useState(0);

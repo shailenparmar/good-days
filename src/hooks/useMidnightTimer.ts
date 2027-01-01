@@ -5,39 +5,28 @@ import { getTodayDate } from '@shared/utils/date';
 import { logAction } from '@shared/logger';
 
 /**
- * Automatic midnight detection - saves current entry and switches to new day.
+ * Automatic midnight detection - flushes pending saves and switches to new day.
  * Uses refs to avoid stale closures.
  */
 export function useMidnightTimer(
-  editorRef: React.RefObject<HTMLTextAreaElement | null>,
-  journalRef: React.MutableRefObject<{ saveEntry: (content: string, timestamp: number, targetDate?: string) => void; setSelectedDate: (date: string) => void; selectedDate: string }>,
+  journalRef: React.MutableRefObject<{ setSelectedDate: (date: string) => void; selectedDate: string }>,
 ) {
   const midnightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const rollToToday = () => {
-      // The day we're rolling AWAY from. Capture it now so the save is pinned
-      // to it explicitly — setSelectedDate below is async, so saveEntry's own
-      // closure would still read this date for a tick after the switch, and
-      // any keystroke in that window would clobber (or, if empty, delete) it.
-      const fromDate = journalRef.current.selectedDate;
-      if (editorRef.current) {
-        const content = editorRef.current.value || '';
-        if (content.trim()) {
-          journalRef.current.saveEntry(content, Date.now(), fromDate);
-        }
-      }
+      // Do NOT re-save the editor's text here. Every accepted keystroke already
+      // went through saveEntry, so flushing the throttle is enough. This tab may
+      // have been frozen for hours: its copy of yesterday can be older than what
+      // another tab wrote, and re-saving it would erase the newer text.
       flushPendingSaves();
-      // Commit the day switch synchronously. flushSync forces React to render +
-      // run effects (so journalRef updates to today) before the next keystroke
-      // event is processed — closing the window where typing across midnight
-      // would still be routed to yesterday's entry.
+      // Commit the day switch synchronously: render, create today's entry, and
+      // repaint the editor before the next keystroke is processed. React owns the
+      // textarea's value. Never clear it by hand here: that would blank today's
+      // existing text on screen, and the next keystroke would save the blank.
       flushSync(() => {
         journalRef.current.setSelectedDate(getTodayDate());
       });
-      if (editorRef.current) {
-        editorRef.current.value = '';
-      }
     };
 
     const scheduleNextMidnight = () => {

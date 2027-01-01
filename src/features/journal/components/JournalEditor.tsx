@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
+import { useRef, useEffect, useLayoutEffect, useCallback, useState, useMemo } from 'react';
 import { useTheme } from '@features/theme';
 import { getItem } from '@shared/storage';
 import { useKeyedPersisted } from '@shared/hooks';
@@ -185,9 +185,11 @@ export function JournalEditor({
   const [animPhase, setAnimPhase] = useState<'bold' | 'unbold'>('bold');
   const placeholderText = 'start typing';
 
-  // Load content when date changes or another tab updates current date
+  // Load content when date changes or another tab updates current date.
+  // Layout effect: value + paintedDate commit before the next input event, so
+  // no keystroke can land in a gap between the date switch and the repaint.
   const prevVersionRef = useRef(externalContentVersion);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const isExternalUpdate = externalContentVersion !== prevVersionRef.current;
     prevVersionRef.current = externalContentVersion;
     setPaintedDate(isLoaded ? selectedDate : null);
