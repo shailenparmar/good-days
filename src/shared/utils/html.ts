@@ -1,3 +1,13 @@
+// Parse an HTML string without side effects. Assigning innerHTML on an element
+// of the live document runs handlers like <img onerror> even when the element is
+// never attached. A document with no browsing context parses identically but
+// never loads resources or runs scripts.
+export function parseHtmlInert(html: string): HTMLDivElement {
+  const div = document.implementation.createHTMLDocument('').createElement('div');
+  div.innerHTML = html;
+  return div;
+}
+
 // Convert HTML to plain text, preserving line breaks for word counting
 export function htmlToText(html: string): string {
   try {
@@ -8,8 +18,7 @@ export function htmlToText(html: string): string {
       .replace(/<\/p>/gi, '\n')
       .replace(/<\/li>/gi, '\n')
       .replace(/<\/blockquote>/gi, '\n');
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = withLineBreaks;
+    const tempDiv = parseHtmlInert(withLineBreaks);
     return tempDiv.textContent || '';
   } catch {
     // If HTML parsing fails, return the raw string stripped of tags

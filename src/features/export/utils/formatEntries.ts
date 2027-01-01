@@ -1,6 +1,7 @@
 import type { JournalEntry } from '@features/journal';
 import type { ColorPreset } from '@features/theme';
 import type { EncryptedRecord, WrappedDEKData } from '@shared/storage/journalStorage';
+import { parseHtmlInert } from '@shared/utils/html';
 
 // JSON backup format (v1)
 export interface BackupV1 {
@@ -109,8 +110,7 @@ export function formatEntriesAsText(entries: JournalEntry[]): string {
     }
 
     // Get text content from HTML, preserving line breaks
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = entry.content;
+    const tempDiv = parseHtmlInert(entry.content);
 
     // Convert <br> and block elements to newlines
     tempDiv.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
@@ -153,8 +153,7 @@ export function formatEntriesForClipboard(entries: JournalEntry[]): string {
     }
 
     // Get text content from HTML, preserving line breaks
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = entry.content;
+    const tempDiv = parseHtmlInert(entry.content);
 
     // Convert <br> and block elements to newlines
     tempDiv.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
