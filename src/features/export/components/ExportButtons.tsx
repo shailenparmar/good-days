@@ -10,6 +10,7 @@ import { FunctionButton } from '@shared/components';
 import { scrambleText } from '@shared/utils/scramble';
 import { STATUS_GREEN, STATUS_RED } from '@shared/utils/confirmColor';
 import { logAction } from '@shared/logger';
+import { useRedFlash, BACKUP_FLASH } from '@shared/hooks/useRedFlash';
 import { useTheme, type ColorPreset } from '@features/theme';
 
 function presetsEqual(a: ColorPreset, b: ColorPreset): boolean {
@@ -79,15 +80,8 @@ export function ExportButtons({ entries, onImport, stacked, superscramble, scram
     }
   }, [v3ShowPlaceholder]);
 
-  // Triple flash for wrong password (3x 80ms flash, 80ms gaps)
-  const flashV3Red = useCallback(() => {
-    setV3FlashState('red');
-    setTimeout(() => setV3FlashState('none'), 80);
-    setTimeout(() => setV3FlashState('red'), 160);
-    setTimeout(() => setV3FlashState('none'), 240);
-    setTimeout(() => setV3FlashState('red'), 320);
-    setTimeout(() => setV3FlashState('none'), 400);
-  }, []);
+  const setV3Red = useCallback((red: boolean) => setV3FlashState(red ? 'red' : 'none'), []);
+  const { flashRed: flashV3Red, cancelFlash: cancelV3Flash } = useRedFlash(setV3Red, BACKUP_FLASH);
 
   const { presets, customPresets, setPresets, setCustomPresets } = useTheme();
   const confirmColor = STATUS_GREEN;
@@ -520,7 +514,7 @@ export function ExportButtons({ entries, onImport, stacked, superscramble, scram
               ref={v3PasswordRef}
               type="password"
               value={v3PasswordInput}
-              onChange={(e) => { setV3PasswordInput(e.target.value); }}
+              onChange={(e) => { cancelV3Flash(); setV3PasswordInput(e.target.value); }}
               className={`w-full px-3 py-2 text-xs font-mono font-bold rounded${v3FlashState === 'red' ? ' status-pulse-red' : ''}`}
               style={{
                 backgroundColor: `hsl(var(--bh), var(--bs), var(--bl))`,

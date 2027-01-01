@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { useTheme } from '@features/theme';
 import { logAction } from '@shared/logger';
+import { useRedFlash, PASSWORD_FLASH } from '@shared/hooks/useRedFlash';
 
 interface LockScreenProps {
   passwordInput: string;
@@ -134,16 +135,8 @@ export function LockScreen({ passwordInput, onPasswordChange, onSubmit }: LockSc
     handleSubmitRef.current = (e) => { void handleSubmit(e); };
   });
 
-  const flashRed = () => {
-    // 4 pulses over 600ms — first pulse held longer so it survives a busy render
-    // thread on slow devices. Previously 3×80ms pulses could coalesce invisibly.
-    setFlashState('red');
-    setTimeout(() => setFlashState('none'), 150);
-    setTimeout(() => setFlashState('red'), 250);
-    setTimeout(() => setFlashState('none'), 350);
-    setTimeout(() => setFlashState('red'), 450);
-    setTimeout(() => setFlashState('none'), 600);
-  };
+  const setRed = useCallback((red: boolean) => setFlashState(red ? 'red' : 'none'), []);
+  const { flashRed, cancelFlash } = useRedFlash(setRed, PASSWORD_FLASH);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,7 +253,7 @@ export function LockScreen({ passwordInput, onPasswordChange, onSubmit }: LockSc
               ref={inputRef}
               type="password"
               value={passwordInput}
-              onChange={(e) => onPasswordChange(e.target.value)}
+              onChange={(e) => { cancelFlash(); onPasswordChange(e.target.value); }}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onMouseEnter={() => setIsHovered(true)}

@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '@features/theme';
 import { scrambleText } from '@shared/utils/scramble';
 import { STATUS_GREEN, STATUS_RED } from '@shared/utils/confirmColor';
+import { useRedFlash, PASSWORD_FLASH } from '@shared/hooks/useRedFlash';
 
 type PasswordStep = 'old' | 'new' | 'confirm' | 'set' | 'set-confirm';
 type FlashState = 'none' | 'green' | 'red';
@@ -304,16 +305,8 @@ export function PasswordSettings({ hasPassword, verifyPassword, setPassword, cha
     }, 600);
   };
 
-  const flashRed = () => {
-    // 4 pulses over 600ms — first pulse held 150ms so it survives a busy
-    // render thread. Mirrors LockScreen's flashRed (v3.0.10+).
-    setFlashState('red');
-    setTimeout(() => setFlashState('none'), 150);
-    setTimeout(() => setFlashState('red'), 250);
-    setTimeout(() => setFlashState('none'), 350);
-    setTimeout(() => setFlashState('red'), 450);
-    setTimeout(() => setFlashState('none'), 600);
-  };
+  const setRed = useCallback((red: boolean) => setFlashState(red ? 'red' : 'none'), []);
+  const { flashRed, cancelFlash } = useRedFlash(setRed, PASSWORD_FLASH);
 
   // Styling
   const textColor = getColor();
@@ -477,7 +470,7 @@ export function PasswordSettings({ hasPassword, verifyPassword, setPassword, cha
             tabIndex={-1}
             type={isSaving ? 'text' : 'password'}
             value={isSaving ? '' : input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { cancelFlash(); setInput(e.target.value); }}
             onKeyDown={(e) => {
               // Block Cmd+Z / Ctrl+Z in password inputs — undo is not appropriate for password fields
               if (e.key === 'z' && (e.metaKey || e.ctrlKey)) {
