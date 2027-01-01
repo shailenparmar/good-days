@@ -200,8 +200,7 @@ function stripHtml(html: string): string {
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/div>/gi, '\n')
     .replace(/<\/p>/gi, '\n');
-  const div = document.createElement('div');
-  div.innerHTML = withLineBreaks;
+  const div = parseHtmlInert(withLineBreaks);
   return div.textContent || '';
 }
 
