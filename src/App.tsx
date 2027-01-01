@@ -160,7 +160,7 @@ function AppContent() {
     zenMode: boolean; minizen: boolean; showSidebarInNarrow: boolean;
     showDebugMenu: boolean; showAboutPanel: boolean;
     preFocusState: typeof layout.preFocusState; zenFromMinizen: boolean;
-    direction: 'up' | 'down';
+    direction: 'up' | 'down'; isScrambled: boolean;
   } | null>(null);
 
   // Reset direction on any non-ESC interaction
@@ -213,11 +213,6 @@ function AppContent() {
         // stopImmediatePropagation in its capture-phase handler.
         if (e.repeat) return;
 
-        if (layout.isScrambled) {
-          layout.setIsScrambled(false);
-          return;
-        }
-
         // Snapshot full state before cycling (for hold-to-lock revert)
         escPreCycleRef.current = {
           zenMode: layout.zenModeRef.current,
@@ -228,6 +223,7 @@ function AppContent() {
           preFocusState: layout.preFocusState,
           zenFromMinizen: layout.zenFromMinizen,
           direction: escDirectionRef.current,
+          isScrambled: layout.isScrambled,
         };
 
         // Hold-to-lock: start timer — reverts cycle, then locks
@@ -245,6 +241,7 @@ function AppContent() {
               layout.setShowAboutPanel(snap.showAboutPanel);
               layout.setPreFocusState(snap.preFocusState);
               layout.setZenFromMinizen(snap.zenFromMinizen);
+              layout.setIsScrambled(snap.isScrambled);
               escDirectionRef.current = snap.direction;
               escPreCycleRef.current = null;
             }
@@ -253,6 +250,13 @@ function AppContent() {
             }
             auth.lock();
           }, 500);
+        }
+
+        // Scrambled: tap only unscrambles, no layout change. Comes after the
+        // snapshot + timer so holding re-scrambles and locks.
+        if (layout.isScrambled) {
+          layout.setIsScrambled(false);
+          return;
         }
 
         // Two-phase ESC: unwind saved state first, then bounce cycle.
